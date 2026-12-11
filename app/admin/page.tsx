@@ -5,7 +5,7 @@ import { Check, X, LogOut, Plus, Utensils, LayoutDashboard, ClipboardList, Credi
 import { supabase } from "@/lib/supabase";
 import { Dish, MealEntry, Profile, money, periodLabel } from "@/lib/types";
 
-type Tab = "overview" | "review" | "dishes" | "payments";
+type Tab = "overview" | "review" | "daily" | "accounts" | "dishes" | "payments";
 export default function AdminPage() {
   const router = useRouter();
   const [profile,setProfile] = useState<Profile|null>(null);
@@ -14,16 +14,15 @@ export default function AdminPage() {
   const [dishes,setDishes] = useState<Dish[]>([]);
   const [students,setStudents] = useState<{id:string;full_name:string}[]>([]);
   const [payments,setPayments] = useState<any[]>([]);
+  const [paymentStudent,setPaymentStudent] = useState("");
+  const [paymentAmount,setPaymentAmount] = useState("");
+  const [paymentNote,setPaymentNote] = useState("");
+  const [reportDate,setReportDate] = useState(new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState<string|null>(null);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [dishForm,setDishForm] = useState({name:"",description:"",price:"",image_url:""});
-  const [billStudent,setBillStudent] = useState("");
-  const [billAmount,setBillAmount] = useState("");
-  const [billNote,setBillNote] = useState("");
-  const [paymentBill,setPaymentBill] = useState("");
-  const [paymentAmount,setPaymentAmount] = useState("");
   useEffect(()=>{init();},[]);
   async function init() {
     const {data:{user}}=await supabase.auth.getUser();
@@ -33,16 +32,16 @@ export default function AdminPage() {
     setProfile(p); await refresh(); setLoading(false);
   }
   async function refresh() {
-    const [e,d,s,b] = await Promise.all([
+    const [e,d,s,p] = await Promise.all([
       supabase.from("meal_entries").select("*, student:profiles!meal_entries_student_id_fkey(full_name)").order("created_at",{ascending:false}),
       supabase.from("dishes").select("*").order("name"),
       supabase.from("profiles").select("id,full_name").eq("role","student").order("full_name"),
-      supabase.from("bills").select("*, student:profiles!bills_student_id_fkey(full_name)").order("created_at",{ascending:false})
+      supabase.from("payments").select("*, student:profiles!payments_student_id_fkey(full_name)").order("paid_at",{ascending:false})
     ]);
     if(e.error) setError(e.error.message); else setEntries((e.data||[]) as any);
     if(d.error) setError(d.error.message); else setDishes(d.data||[]);
     if(s.error) setError(s.error.message); else setStudents(s.data||[]);
-    if(b.error) setError(b.error.message); else setPayments(b.data||[]);
+    if(p.error) setError(p.error.message); else setPayments(p.data||[]);
   }
   async function logout(){await supabase.auth.signOut();router.replace("/");}
   async function setStatus(id:string,status:"verified"|"rejected"){
@@ -62,17 +61,12 @@ export default function AdminPage() {
     const {error}=await supabase.from("dishes").update({is_available:!d.is_available}).eq("id",d.id);
     if(error)setError(error.message);else await refresh();
   }
-  async function createBill(e:React.FormEvent){
-    e.preventDefault();const amount=Number(billAmount);
-    if(!billStudent||!Number.isFinite(amount)||amount<=0){setError("Choose a student and enter a valid amount.");return;}
-    const {error}=await supabase.from("bills").insert({student_id:billStudent,amount,description:billNote||null,period_start:new Date().toISOString().slice(0,10),period_end:new Date().toISOString().slice(0,10)});
-    if(error)setError(error.message);else{setMessage("Bill created.");setBillAmount("");setBillNote("");await refresh();}
-  }
   async function recordPayment(e:React.FormEvent){
-    e.preventDefault();const bill=payments.find(x=>x.id===paymentBill);const amount=Number(paymentAmount);
-    if(!bill||!Number.isFinite(amount)||amount<=0){setError("Choose a bill and enter a valid payment amount.");return;}
-    const {error}=await supabase.from("payments").insert({bill_id:bill.id,student_id:bill.student_id,amount,method:"cash"});
-    if(error)setError(error.message);else{setMessage("Payment recorded.");setPaymentAmount("");setPaymentBill("");await refresh();}
+    e.preventDefault();
+    const amount=Number(paymentAmount);
+    if(!paymentStudent||!Number.isFinite(amount)||amount<=0){setError("Choose a student and enter a valid payment amount.");return;}
+    const {error}=await supabase.from("payments").insert({student_id:paymentStudent,amount,method:"cash",description:paymentNote.trim()||"Payment received"});
+    if(error)setError(error.message);else{setMessage("Payment recorded.");setPaymentAmount("");setPaymentNote("");setPaymentStudent("");await refresh();}
   }
   const pending=entries.filter(x=>x.status==="pending");
   const verified=entries.filter(x=>x.status==="verified");
@@ -88,7 +82,7 @@ export default function AdminPage() {
   return <main className="app-shell">
     <header className="topbar"><div className="brand"><span className="brand-mark small"><Utensils size={19}/></span><span>Amma's Kitchen <small className="admin-tag">ADMIN</small></span></div><div className="top-actions"><button className="icon-button" onClick={refresh}><RefreshCw size={16}/> Refresh</button><button className="icon-button" onClick={logout}><LogOut size={18}/> Sign out</button></div></header>
     <div className="admin-layout"><aside className="sidebar"><p className="eyebrow">MANAGEMENT</p>
-      {([{id:"overview",label:"Overview",icon:<LayoutDashboard size={18}/>},{id:"review",label:"Meal review",icon:<ClipboardList size={18}/>,count:pending.length},{id:"dishes",label:"Menu & dishes",icon:<Utensils size={18}/>},{id:"payments",label:"Bills & payments",icon:<CreditCard size={18}/>} ] as any[]).map(item=><button key={item.id} className={`nav-item ${tab===item.id?"active":""}`} onClick={()=>setTab(item.id)}>{item.icon}{item.label}{item.count>0&&<span className="nav-count">{item.count}</span>}</button>)}
+      {([{id:"overview",label:"Overview",icon:<LayoutDashboard size={18}/>},{id:"review",label:"Meal review",icon:<ClipboardList size={18}/>,count:pending.length},{id:"daily",label:"Daily report",icon:<ClipboardList size={18}/>},{id:"accounts",label:"Student accounts",icon:<CreditCard size={18}/>},{id:"dishes",label:"Menu & dishes",icon:<Utensils size={18}/>},{id:"payments",label:"Payments",icon:<CreditCard size={18}/>} ] as any[]).map(item=><button key={item.id} className={`nav-item ${tab===item.id?"active":""}`} onClick={()=>setTab(item.id)}>{item.icon}{item.label}{item.count>0&&<span className="nav-count">{item.count}</span>}</button>)}
       <div className="sidebar-bottom"><div className="avatar">{profile?.full_name?.[0]||"A"}</div><div><strong>{profile?.full_name||"Admin"}</strong><span className="tiny muted">Administrator</span></div></div>
     </aside><section className="admin-main">
       {error&&<div className="alert error">{error}</div>}{message&&<div className="alert success">{message}</div>}
@@ -106,11 +100,15 @@ export default function AdminPage() {
         <form className="section-card dish-form" onSubmit={addDish}><h2>Add a dish</h2><div className="form-grid"><label>Dish name<input required value={dishForm.name} onChange={e=>setDishForm({...dishForm,name:e.target.value})} placeholder="e.g. Masala dosa"/></label><label>Price (₹)<input required type="number" min="0.5" step="0.5" value={dishForm.price} onChange={e=>setDishForm({...dishForm,price:e.target.value})} placeholder="e.g. 40"/></label><label className="span-two">Description (optional)<input value={dishForm.description} onChange={e=>setDishForm({...dishForm,description:e.target.value})} placeholder="Short description"/></label><label className="span-two">Image URL<input type="url" value={dishForm.image_url} onChange={e=>setDishForm({...dishForm,image_url:e.target.value})} placeholder="Paste a public image URL"/></label></div><button className="button primary"><Plus size={17}/> Add dish</button><p className="tiny muted">For this first version, upload the image to Supabase Storage and paste its public URL. Instructions are in README.</p></form>
         <div className="dish-admin-list">{dishes.map(d=><div className="dish-admin-row" key={d.id}><div className="review-dish-img">{d.image_url?<img src={d.image_url} alt={d.name}/>: "🍲"}</div><div className="dish-dets"><strong>{d.name}</strong><span className="tiny muted">{d.description||"No description"}</span></div><strong>{money(d.price)}</strong><span className={`availability ${d.is_available?"available":"unavailable"}`}>{d.is_available?"Available":"Hidden"}</span><button className="button secondary small-button" onClick={()=>toggleDish(d)}>{d.is_available?"Hide":"Show"}</button></div>)}</div>
       </>}
-      {tab==="payments"&&<><div className="page-title"><div><p className="eyebrow">KEEP THE ACCOUNTS STRAIGHT</p><h1>Bills & payments</h1><p className="muted">Only the admin can view and manage these records.</p></div></div>
-        <div className="two-col"><form className="section-card" onSubmit={createBill}><h2>Create a bill</h2><label>Student<select required value={billStudent} onChange={e=>setBillStudent(e.target.value)}><option value="">Select student</option>{students.map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label><label>Amount (₹)<input required type="number" min="0.5" step="0.5" value={billAmount} onChange={e=>setBillAmount(e.target.value)} placeholder="Enter amount"/></label><label>Note<input value={billNote} onChange={e=>setBillNote(e.target.value)} placeholder="e.g. Week of 10 Dec"/></label><button className="button primary">Create bill</button><p className="tiny muted">Enter the bill total after reviewing that student's verified entries.</p></form>
-        <form className="section-card" onSubmit={recordPayment}><h2>Record a payment</h2><label>Unpaid bill<select required value={paymentBill} onChange={e=>setPaymentBill(e.target.value)}><option value="">Select bill</option>{payments.filter(b=>b.status!=="paid").map(b=><option key={b.id} value={b.id}>{b.student?.full_name} · {money(Number(b.amount))} · {b.description||"Bill"}</option>)}</select></label><label>Amount received (₹)<input required type="number" min="0.5" step="0.5" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} placeholder="Amount received"/></label><button className="button primary">Record payment</button></form></div>
-        <div className="section-card"><div className="section-head"><div><h2>Bill history</h2><p className="muted">Admin-only records.</p></div></div>{payments.length===0?<p className="empty-inline">No bills created yet.</p>:payments.map(b=><div className="mini-row" key={b.id}><div><strong>{b.student?.full_name||"Student"}</strong><p className="tiny muted">{b.description||"Bill"} · {new Date(b.created_at).toLocaleDateString("en-IN")}</p></div><strong>{money(Number(b.amount))}</strong><span className={`availability ${b.status==="paid"?"available":"unavailable"}`}>{b.status||"unpaid"}</span></div>)}</div>
+      {tab==="daily"&&<><div className="page-title"><div><p className="eyebrow">EVERY MEAL, EVERY STUDENT</p><h1>Daily meal report</h1><p className="muted">Review everything submitted for a selected date.</p></div><label>Date<input type="date" value={reportDate} onChange={e=>setReportDate(e.target.value)}/></label></div>
+        {(()=>{const rows=entries.filter(x=>new Date(x.created_at).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})===reportDate);const vr=rows.filter(x=>x.status==="verified");const pr=rows.filter(x=>x.status==="pending");const sum=(xs:MealEntry[])=>xs.reduce((n,x)=>n+Number(x.total_price),0);return <><div className="stats-grid"><div className="stat-card"><span>Verified sales</span><strong>{money(sum(vr))}</strong></div><div className="stat-card"><span>Pending amount</span><strong>{money(sum(pr))}</strong></div><div className="stat-card"><span>Total submitted</span><strong>{money(sum(rows))}</strong></div><div className="stat-card"><span>Students</span><strong>{new Set(rows.map(x=>x.student_id)).size}</strong></div></div><div className="section-card"><h2>Meal entries</h2>{rows.length===0?<p className="empty-inline">No entries for this date.</p>:rows.map(x=><div className="mini-row" key={x.id}><div><strong>{x.student?.full_name||"Student"}</strong><p className="tiny muted">{x.dish_name} × {x.quantity} · {periodLabel(x.meal_period)}</p></div><strong>{money(Number(x.total_price))}</strong><span className={`availability ${x.status==="verified"?"available":"unavailable"}`}>{x.status}</span></div>)}</div></>})()}
       </>}
-    </section></div>
+      {tab==="accounts"&&<><div className="page-title"><div><p className="eyebrow">INDIVIDUAL ACCOUNT LEDGERS</p><h1>Student accounts</h1><p className="muted">Meal totals and payments for each student.</p></div></div>
+        {students.map(st=>{const mine=entries.filter(x=>x.student_id===st.id);const verifiedMine=mine.filter(x=>x.status==="verified").reduce((n,x)=>n+Number(x.total_price),0);const pendingMine=mine.filter(x=>x.status==="pending").reduce((n,x)=>n+Number(x.total_price),0);const paidMine=payments.filter(x=>x.student_id===st.id).reduce((n,x)=>n+Number(x.amount),0);return <div className="section-card student-account-card" key={st.id}><div className="section-head"><div><h2>{st.full_name}</h2><p className="muted tiny">{mine.length} meal entries</p></div><strong>{money(Math.max(0,verifiedMine-paidMine))} due</strong></div><div className="account-summary"><div><span className="tiny muted">VERIFIED MEALS</span><strong>{money(verifiedMine)}</strong></div><div><span className="tiny muted">PENDING</span><strong>{money(pendingMine)}</strong></div><div><span className="tiny muted">PAYMENTS</span><strong>{money(paidMine)}</strong></div></div></div>})}
+      </>}
+      {tab==="payments"&&<><div className="page-title"><div><p className="eyebrow">RECORD MONEY RECEIVED</p><h1>Payments</h1><p className="muted">Record weekly or monthly payments whenever students pay.</p></div></div>
+        <form className="section-card payment-form" onSubmit={recordPayment}><h2>Record a payment</h2><label>Student<select required value={paymentStudent} onChange={e=>setPaymentStudent(e.target.value)}><option value="">Select student</option>{students.map(st=><option key={st.id} value={st.id}>{st.full_name}</option>)}</select></label><label>Amount received (₹)<input required type="number" min="0.01" step="0.01" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} placeholder="Enter amount received"/></label><label>Note (optional)<input value={paymentNote} onChange={e=>setPaymentNote(e.target.value)} placeholder="e.g. Weekly payment"/></label><button className="button primary">Save payment</button></form>
+        <div className="section-card"><div className="section-head"><div><h2>Payment history</h2><p className="muted">All recorded payments.</p></div></div>{payments.length===0?<p className="empty-inline">No payments recorded yet.</p>:payments.map(p=><div className="mini-row" key={p.id}><div><strong>{p.student?.full_name||students.find(st=>st.id===p.student_id)?.full_name||"Student"}</strong><p className="tiny muted">{new Date(p.paid_at).toLocaleDateString("en-IN")} · {p.description||p.method}</p></div><strong>{money(Number(p.amount))}</strong></div>)}</div>
+      </>}   </section></div>
   </main>;
 }

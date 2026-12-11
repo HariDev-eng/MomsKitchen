@@ -6,11 +6,11 @@ A mobile-first meal ledger for a small home hotel. Built with Next.js, TypeScrip
 
 - Separate admin and student login.
 - Students browse/search dishes, choose quantities, see the cost of their current selection, and submit meal entries.
-- Student entries are private. Students can read only their own **pending** entries; after admin verification/rejection, they are no longer visible to students.
+- Students can view their own complete meal history, statuses, payment history and outstanding balance. They cannot access another student’s records.
 - Admin sees pending entries grouped by student, date and meal period, with dish image, quantity, unit price and total.
 - Meal period and price snapshot are set by a PostgreSQL trigger, not trusted from the browser.
 - Meal periods use `Asia/Kolkata`: morning 05:00–10:59, afternoon 11:00–15:59, night 16:00–04:59.
-- Admin manages dishes/prices and bill/payment records.
+- Admin manages dishes/prices, reviews meals, sees date-wise reports and all student ledgers, and records weekly/monthly payments.
 - RLS policies protect the database even if someone bypasses the UI.
 
 ## 1. Create Supabase project
@@ -22,7 +22,7 @@ A mobile-first meal ledger for a small home hotel. Built with Next.js, TypeScrip
 
 Never put a Supabase `service_role` key in this frontend project.
 
-## 2. Create admin and student accounts
+## 2. Apply the account-history migration\n\nAfter the original schema is installed, run `supabase/migrations/20261211_student_history_and_payments.sql` in Supabase SQL Editor. This enables private student history and student-readable own payment records. Existing username setup and student account assignments should remain in place.\n\n## 3. Create admin and student accounts
 
 In Supabase Dashboard → Authentication → Users, create the admin and 13 student users. Use a unique email/password for each account. The database trigger automatically creates their `profiles` row with role `student`.
 
@@ -46,7 +46,7 @@ where id = 'STUDENT_AUTH_USER_UUID_HERE';
 
 For a small first deployment, create accounts manually in the Supabase dashboard. Do not add public signup: the 13 students should receive accounts created by the admin.
 
-## 3. Run locally
+## 4. Run locally
 
 ```bash
 npm install
@@ -57,7 +57,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-## 4. Add dish images
+## 5. Add dish images
 
 The `dish-images` storage bucket is created by the SQL script. In Supabase → Storage → dish-images:
 1. Upload a JPG/PNG/WebP image (max 5 MB).
@@ -66,7 +66,7 @@ The `dish-images` storage bucket is created by the SQL script. In Supabase → S
 
 Use photos you own or have permission to use.
 
-## 5. Deploy to Vercel
+## 6. Deploy to Vercel
 
 1. Push this folder to a private GitHub repository.
 2. Import that repository into https://vercel.com.
@@ -90,12 +90,12 @@ Use photos you own or have permission to use.
 - `dishes`: menu and current admin-set price.
 - `meal_entries`: immutable snapshot of dish name/image/price, quantity, period and status.
 - `bills`: admin-created weekly/monthly bill.
-- `payments`: admin-only payments against bills.
+- `payments`: payment receipts recorded by Amma; students can read only their own receipts.
 
 ## Limitations to know
 
 - The current student screen intentionally does not show historical verified meals or balances.
 - The admin bill form is manual; it does not yet calculate a weekly/monthly bill from a date range.
 - Dish image upload currently uses Supabase Storage dashboard, then the public URL is pasted into the app. In-app upload can be added next.
-- The admin can create bills and record cash payments. This initial version does not process online payments.
+- Amma records cash payments when received. The app calculates the outstanding balance from verified meals minus recorded payments; it does not process online payments.
 - No service-role secret is used in browser code.
