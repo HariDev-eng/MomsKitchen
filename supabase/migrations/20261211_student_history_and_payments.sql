@@ -21,6 +21,7 @@ drop policy if exists "read own bills or admin all" on public.bills;
 create policy "read own bills or admin all" on public.bills
   for select to authenticated
   using (student_id = auth.uid() or public.is_admin());
+drop policy if exists "admin manage bills" on public.bills;
 create policy "admin manage bills" on public.bills
   for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
@@ -34,6 +35,7 @@ drop policy if exists "read own payments or admin all" on public.payments;
 create policy "read own payments or admin all" on public.payments
   for select to authenticated
   using (student_id = auth.uid() or public.is_admin());
+drop policy if exists "admin manage payments" on public.payments;
 create policy "admin manage payments" on public.payments
   for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
