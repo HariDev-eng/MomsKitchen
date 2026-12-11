@@ -13,17 +13,16 @@ export default function AdminPage() {
   const [entries,setEntries] = useState<MealEntry[]>([]);
   const [dishes,setDishes] = useState<Dish[]>([]);
   const [students,setStudents] = useState<{id:string;full_name:string}[]>([]);
-  const [payments,setPayments] = useState<any[]>([]);\n  const [paymentStudent,setPaymentStudent] = useState("");\n  const [paymentAmount,setPaymentAmount] = useState("");\n  const [paymentNote,setPaymentNote] = useState("");\n  const [reportDate,setReportDate] = useState(new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
+  const [payments,setPayments] = useState<any[]>([]);
+  const [paymentStudent,setPaymentStudent] = useState("");
+  const [paymentAmount,setPaymentAmount] = useState("");
+  const [paymentNote,setPaymentNote] = useState("");
+  const [reportDate,setReportDate] = useState(new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState<string|null>(null);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [dishForm,setDishForm] = useState({name:"",description:"",price:"",image_url:""});
-  const [billStudent,setBillStudent] = useState("");
-  const [billAmount,setBillAmount] = useState("");
-  const [billNote,setBillNote] = useState("");
-  const [paymentBill,setPaymentBill] = useState("");
-  const [paymentAmount,setPaymentAmount] = useState("");
   useEffect(()=>{init();},[]);
   async function init() {
     const {data:{user}}=await supabase.auth.getUser();
